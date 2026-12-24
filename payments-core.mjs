@@ -17,6 +17,18 @@ export function moneyCents(value) {
     if (!Number.isSafeInteger(cents)) throw new Error('จำนวนเงินเกินขอบเขต');
     return cents;
 }
+export function invoiceAmountForPercent(totalCents, value) {
+    const text = String(value ?? '').normalize('NFKC').trim().replace(/%$/, '').trim()
+        .replace(/[๐-๙]/g, digit => String(digit.charCodeAt(0) - 0x0e50));
+    if (!/^(?:\d{1,3}(?:\.\d{0,2})?|\.\d{1,2})$/.test(text)) throw new Error('กรอกเปอร์เซ็นต์มากกว่า 0 ถึง 100 (ทศนิยมไม่เกิน 2 ตำแหน่ง)');
+    const [whole, fraction = ''] = text.split('.');
+    const units = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+    if (units <= 0 || units > 10000) throw new Error('กรอกเปอร์เซ็นต์มากกว่า 0 ถึง 100');
+    if (!Number.isSafeInteger(totalCents) || totalCents <= 0) throw new Error('ยอดออเดอร์ไม่ถูกต้อง');
+    const amount = Number((BigInt(totalCents) * BigInt(units) + 5000n) / 10000n);
+    if (amount === 0) throw new Error('เปอร์เซ็นต์นี้คิดเป็น 0 บาท กรุณาเพิ่มเปอร์เซ็นต์');
+    return amount;
+}
 export function validDate(value) {
     const d = new Date(String(value) + 'T00:00:00Z');
     return /^\d{4}-\d{2}-\d{2}$/.test(value || '') && Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === value;

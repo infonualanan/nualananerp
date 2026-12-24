@@ -3910,7 +3910,7 @@
         function resetPaymentSession() { companyProfileLoaded=false; if (paymentsController) paymentsController.destroy(); paymentsController = null; }
         function renderPaymentWorkspace() {
             if (!paymentsController) paymentsController = createPaymentsController($('payment-workspace'), {
-                db, runTransaction, serverTimestamp, userDoc:getUserDoc, getUserId:()=>currentUser?.uid,
+                db, runTransaction, serverTimestamp, userDoc:getUserDoc, getUserId:()=>currentUser?.uid, getIdToken:()=>currentUser?.getIdToken(),
                 getDocuments:()=>database, getCompany:()=>companyProfile, isCompanyReady:()=>companyProfileLoaded, today:()=>employeeTodayISO(), newId:()=>crypto.randomUUID(),
                 readServerDocuments:async()=>{ const uid=currentUser?.uid; const snap=await getDocsFromServer(getUserCol('documents')); if(currentUser?.uid!==uid) throw new Error('บัญชีผู้ใช้เปลี่ยน'); return snap.docs.map(d=>d.data()); },
                 preview:previewDocument, download:downloadDocumentPdf, editCopy:loadDocumentCopy,

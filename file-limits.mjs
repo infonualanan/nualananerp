@@ -1,6 +1,8 @@
 export const MAX_IMAGE_BYTES=2500000;
 export const MAX_PDF_BYTES=10000000;
 export const MAX_INLINE_BYTES=MAX_IMAGE_BYTES;
+export const MAX_PAYMENT_PROOF_BYTES=500*1024;
+export const PAYMENT_PROOF_TYPES=Object.freeze(['image/png','image/jpeg','application/pdf']);
 export const FILE_CHUNK_BYTES=450000;
 export const MAX_FILE_CHUNKS=Math.ceil(MAX_PDF_BYTES/FILE_CHUNK_BYTES);
 export const fileLimit=mime=>mime==='application/pdf'?MAX_PDF_BYTES:['image/jpeg','image/png','image/webp'].includes(mime)?MAX_IMAGE_BYTES:0;
