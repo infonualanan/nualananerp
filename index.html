@@ -53,6 +53,7 @@
             body.modal-open #document-preview-modal > div.bg-white { display: block !important; width: 210mm !important; height: 297mm !important; max-width: none !important; max-height: none !important; box-shadow: none !important; border: none !important; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; background: transparent !important; overflow: hidden !important; }
             body.modal-open .sticky.top-0, body.modal-open .no-print { display: none !important; }
             body.modal-open .overflow-auto.bg-gray-300 { display: block !important; width: 210mm !important; height: 297mm !important; padding: 0 !important; margin: 0 !important; background: white !important; overflow: hidden !important; }
+            body.modal-open #preview-scroll-content { display: block !important; margin: 0 !important; padding: 0 !important; }
             body.modal-open #paper-wrapper { width: 210mm !important; height: 297mm !important; margin: 0 !important; padding: 0 !important; display: block !important; }
             body.modal-open #paper-preview { width: 210mm !important; height: 297mm !important; max-width: 210mm !important; max-height: 297mm !important; margin: 0 !important; padding: 10mm !important; border: none !important; box-shadow: none !important; overflow: hidden !important; display: flex !important; flex-direction: column !important; page-break-after: avoid !important; page-break-before: avoid !important; page-break-inside: avoid !important; transform: scale(1) !important; transform-origin: top left !important; position: static !important; }
             body.modal-open #paper-preview .table-scroll { overflow: visible !important; margin-bottom: 0 !important; padding-bottom: 0 !important; }
@@ -82,6 +83,18 @@
         .item-grid { display: grid; grid-template-columns: 2fr 3fr 1fr 1fr 1.5fr 1.5fr 1.5fr auto; gap: 0.5rem; align-items: center; }
         .vat-table th, .vat-table td { border: 1px solid #1f2937; }
         .double-underline { border-bottom: 3px double #047857; padding-bottom: 2px; }
+        .quotation-one-page { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+        .quotation-one-page .table-scroll { flex-shrink: 0; overflow: visible; }
+        .quotation-one-page .table-scroll table { width: 100%; min-width: 0; }
+        .quotation-one-page .table-scroll th, .quotation-one-page .table-scroll td { overflow-wrap: anywhere; }
+        .quotation-one-page #preview-remark-wrapper { min-height: 58px; }
+        .quotation-one-page #preview-remark { overflow-wrap: anywhere; }
+        .quotation-one-page[data-quote-rows] th, .quotation-one-page[data-quote-rows] td {
+            font-size: var(--quote-row-font, 11px);
+            padding-top: var(--quote-row-padding, 4px);
+            padding-bottom: var(--quote-row-padding, 4px);
+        }
+        .quotation-one-page[data-quote-rows="dense"] { --quote-row-font: 10px; --quote-row-padding: 2px; }
 
         #vat-table-body td[contenteditable="true"]:hover { background-color: #fef08a; cursor: text; outline: 1px dashed #ca8a04; }
         #vat-table-body td[contenteditable="true"]:focus { background-color: #fff; outline: 2px solid #059669; }
@@ -1088,6 +1101,7 @@
                             <div class="mt-2 text-right"><button onclick="copyEmailText()" class="text-purple-700 font-medium hover:underline"><i class="ph ph-copy"></i> Copy to Clipboard</button></div>
                         </div>
                         
+                        <p id="preview-quote-fit-notice" class="hidden shrink-0 px-4 py-2 bg-amber-50 text-amber-900 no-print" role="status"></p>
                         <div id="preview-scroll-area" class="flex-1 overflow-auto bg-gray-300 preview-scroll" style="text-align: center; white-space: nowrap;">
                             <div id="preview-scroll-content" class="inline-block text-left align-top p-4 md:p-8 transition-all duration-200" style="white-space: normal;">
                                 <div id="paper-wrapper" class="transition-all duration-200 bg-white relative shadow-2xl" style="width: calc(210mm * 0.8); height: calc(297mm * 0.8);">
@@ -4064,6 +4078,41 @@
             }
         }
 
+        function quotationFitMessage() {
+            return currentLang === 'en'
+                ? 'This quotation is too long for one readable A4 page. Shorten the remarks or move details to an attachment before printing or downloading.'
+                : 'ใบเสนอราคานี้ยาวเกิน A4 หนึ่งหน้าที่อ่านได้ กรุณาย่อหมายเหตุหรือแยกรายละเอียดไปไว้ในเอกสารแนบก่อนพิมพ์หรือโหลด PDF';
+        }
+
+        function fitQuotationPage(paper) {
+            const remark = paper.querySelector('#preview-remark');
+            const body = paper.querySelector('#preview-remark-wrapper').parentElement;
+            const fitsBox = el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+            if (!paper.clientHeight) return false;
+            // Try keeping the items at their usual size. Only compact them if
+            // reducing the remarks alone cannot leave room for the signature footer.
+            for (const density of ['', 'compact', 'dense']) {
+                if (density) paper.dataset.quoteRows = density;
+                else delete paper.dataset.quoteRows;
+                if (!fitsBox(paper) || !fitsBox(body)) continue;
+                for (let px = 14; px >= 10; px -= 0.5) {
+                    remark.style.fontSize = px + 'px';
+                    // With two fixed-height columns, excess remarks create another
+                    // column horizontally. Check both dimensions before exporting.
+                    if (remark.clientHeight && fitsBox(remark)) return true;
+                }
+            }
+            return false;
+        }
+
+        function fitPreviewQuotationPage() {
+            const paper = $('paper-preview');
+            const fits = !paper.classList.contains('quotation-one-page') || fitQuotationPage(paper);
+            if (!fits) productText('preview-quote-fit-notice', quotationFitMessage());
+            show('preview-quote-fit-notice', !fits);
+            return fits;
+        }
+
         function previewDocument(docNo) {
             if(database.find(d=>d.docNo===docNo)?.billingManaged){openBillingDocument(docNo).catch(e=>showAlert(productHtml(e.message)));return;}
             const d = database.find(x => x.docNo === docNo); if (!d) return; currentlyPreviewingDoc = d;
@@ -4071,7 +4120,13 @@
             productText('preview-cancelled-banner',isCancelledDocument(d)?'ยกเลิกแล้ว · '+d.docNo+'\nเหตุผล: '+(d.paymentCancellation?.reason||'')+(d.paymentCancellation?.replacedBy?'\nออกแทนด้วย '+d.paymentCancellation.replacedBy:''):'');
             const issuer = d.paymentIssuer || companyProfile;
             const isEn = currentLang === 'en', isPay = d.prefix === 'PAYSLIP', isOem = d.prefix === 'OEMR', cur = d.currency || 'THB';
-            $('paper-preview')?.classList.toggle('oem-receipt-paper', isOem);
+            const paper = $('paper-preview');
+            const singlePage = ['QT', 'EQT'].includes(d.prefix);
+            paper.classList.toggle('oem-receipt-paper', isOem);
+            paper.classList.toggle('quotation-one-page', singlePage);
+            delete paper.dataset.quoteRows;
+            $('preview-remark').style.fontSize = '14px';
+            show('preview-quote-fit-notice', false);
             show('preview-credit-row', !isOem);
             show('preview-amount-summary', !isOem);
             show('preview-col-amt', !isOem);
@@ -4187,10 +4242,16 @@
             
             if($('doc-copy-type')) txt('preview-copy-type', val('doc-copy-type')); show('ai-email-container', false);
             show('document-preview-modal', true); document.body.classList.add('modal-open');
-            requestAnimationFrame(() => fitDocumentPreview());
+            requestAnimationFrame(() => {
+                if (currentlyPreviewingDoc !== d) return;
+                if (singlePage && paper.clientHeight) fitPreviewQuotationPage();
+                fitDocumentPreview();
+            });
 
-            // Auto Resize Remark Font
+            if (singlePage) return;
+            // Existing remark fitting for the other document types.
             setTimeout(() => {
+                if (currentlyPreviewingDoc !== d) return;
                 const remarkEl = document.getElementById('preview-remark');
                 if (remarkEl) {
                     let size = 14;
@@ -4243,12 +4304,18 @@
                 if (wasOpen && previousDoc) previewDocument(previousDoc.docNo);
                 else closePreview();
             }
-            // Use the existing template, with full-size text and natural page flow only
-            // in the export copy. Keep the on-screen preview and print layout unchanged.
             source.id = 'document-pdf-export';
-            Object.assign(source.style, { width: '190mm', height: 'auto', minHeight: '276mm', padding: '0', transform: 'none', position: 'relative', top: 'auto', left: 'auto', overflow: 'visible' });
+            // 190 mm between the PDF's 10 mm margins. Leave 1 mm of vertical
+            // clearance for rounding in the canvas-to-PDF page size.
+            const singlePage = source.classList.contains('quotation-one-page');
+            Object.assign(source.style, { width: '190mm', height: singlePage ? '276mm' : 'auto', minHeight: '276mm', padding: '0', transform: 'none', position: 'relative', top: 'auto', left: 'auto', overflow: singlePage ? 'hidden' : 'visible' });
             source.querySelectorAll('.table-scroll').forEach(el => Object.assign(el.style, { overflow: 'visible', paddingBottom: '0' }));
             source.querySelectorAll('table').forEach(el => Object.assign(el.style, { minWidth: '0', width: '100%' }));
+            if (singlePage) {
+                source.style.fontSize = '12px';
+                return source;
+            }
+            // Other documents can still use their existing naturally paginated export.
             source.querySelectorAll('tr, .print-footer').forEach(el => el.style.breakInside = 'avoid');
             const items = source.querySelector('#preview-items-body');
             if (items) Object.assign(items.closest('.relative').style, { flex: '1 0 auto', minHeight: 'auto' });
@@ -4262,6 +4329,16 @@
                 Object.assign(remark.style, { height: 'auto', fontSize: '14px', columnFill: 'balance' });
             }
             return source;
+        }
+
+        function fitQuotationPdfSource(source) {
+            const measure = document.createElement('div');
+            Object.assign(measure.style, { position: 'fixed', left: '-10000px', top: '0', width: '190mm' });
+            measure.setAttribute('aria-hidden', 'true');
+            measure.appendChild(source);
+            document.body.appendChild(measure);
+            try { return fitQuotationPage(source); }
+            finally { measure.remove(); source.remove(); }
         }
 
         async function downloadDocumentPdf(docNo) {
@@ -4279,13 +4356,18 @@
                 const source = createDocumentPdfSource(docNo);
                 await decodeDocumentSignature(source);
                 if (!active()) return;
+                const singlePage = source.classList.contains('quotation-one-page');
+                if (singlePage && !fitQuotationPdfSource(source)) {
+                    showAlert(quotationFitMessage(), { warning: true, title: signatureText('ข้อมูลเกิน 1 หน้า', 'More than one A4 page') });
+                    return;
+                }
                 const filename = String(docNo).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_') + '.pdf';
                 await window.html2pdf().set({
                     margin: [10, 10, 10, 10], filename, enableLinks: false,
                     image: { type: 'jpeg', quality: 0.98 },
                     html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, windowWidth: 1200 },
                     jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true },
-                    pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.print-footer', '.pdf-keep-together'] }
+                    pagebreak: singlePage ? { mode: [] } : { mode: ['css', 'legacy'], avoid: ['tr', '.print-footer', '.pdf-keep-together'] }
                 }).from(source).save();
             } catch (error) {
                 console.error('PDF export failed:', error);
@@ -4306,10 +4388,14 @@
             previewDocument(docNo); 
             const preview = currentlyPreviewingDoc;
             if (!preview || preview.docNo !== docNo) return;
-            try { await decodeDocumentSignature($('paper-preview')); }
+            try {
+                await decodeDocumentSignature($('paper-preview'));
+                if (document.fonts?.ready) await document.fonts.ready;
+            }
             catch { return showAlert(signatureText('โหลดรูปลายเซ็นไม่สำเร็จ กรุณาเปิดเอกสารใหม่ก่อนพิมพ์','Could not load the signature. Reopen the document before printing.')); }
             setTimeout(() => { 
                 if (currentUser?.uid !== uid || currentlyPreviewingDoc !== preview) return;
+                if (!fitPreviewQuotationPage()) return showAlert(quotationFitMessage(), { warning: true, title: signatureText('ข้อมูลเกิน 1 หน้า', 'More than one A4 page') });
                 document.body.classList.add('modal-open', 'printing-modal'); 
                 window.print(); 
             }, 150); 

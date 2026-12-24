@@ -16,6 +16,12 @@ async function setup(t,records=new Map()){
  const dom=new JSDOM(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,''),{runScripts:'outside-only',pretendToBeVisual:true,url:'https://offline.test/'});
  t.after(()=>dom.window.close());const w=dom.window,$=id=>w.document.getElementById(id);
  w.matchMedia=()=>({matches:false,addEventListener(){}});w.HTMLElement.prototype.scrollIntoView=function(){};
+ // jsdom has no layout engine. Give the short quotation and its remarks room
+ // so this test exercises exporting the signature on a measurable paper copy.
+ const clientHeight=Object.getOwnPropertyDescriptor(w.Element.prototype,'clientHeight').get;
+ Object.defineProperty(w.Element.prototype,'clientHeight',{configurable:true,get(){
+  return this.matches('.quotation-one-page')?1043:this.id==='preview-remark'?460:clientHeight.call(this);
+ }});
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
  w.eval(html.match(/<script id="erp-responsive-behavior">([\s\S]*?)<\/script>/)[1]);
  const watches=[],writes=[],pdfs=[];let notify,failWrite=false,imageReader=async()=>png;
